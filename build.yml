@@ -20,6 +20,8 @@ jobs:
           fi
           mkdir -p ~/.android && cp debug.keystore ~/.android/
           keytool -list -v -keystore debug.keystore -storepass android | grep SHA1
+      - name: ImageMagick o'rnatish
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
       - name: Loyiha va rasmlar
         run: |
           mkdir -p app/lib app/assets
