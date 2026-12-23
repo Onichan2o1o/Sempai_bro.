@@ -1,0 +1,94 @@
+name: APK yigish
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable}
+      - name: Imzo kaliti (faqat birinchi marta yaratiladi)
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Sempai"
+            git config user.name bot && git config user.email bot@users.noreply.github.com
+            git add debug.keystore && git commit -m "imzo kaliti" && git push
+          fi
+          mkdir -p ~/.android && cp debug.keystore ~/.android/
+          keytool -list -v -keystore debug.keystore -storepass android | grep SHA1
+      - name: Loyiha va rasmlar
+        run: |
+          mkdir -p app/lib app/assets
+          cp main.dart app/lib/
+          find . -maxdepth 1 -iname '*.jpg' | while read f; do
+            read w h <<< "$(identify -format '%w %h' "$f")"
+            if [[ "$f" == *_hislar.jpg ]]; then
+              id=$(basename "$f" _hislar.jpg)
+              convert "$f" -resize '1728x2304!' /tmp/h.png
+              n=1
+              for top in 70 355 640 926 1210 1496 1782 2066; do
+                for left in 22 448 876 1300; do
+                  convert /tmp/h.png -crop 404x218+$left+$top +repage app/assets/${id}_$n.jpg
+                  n=$((n+1))
+                done
+              done
+            elif [[ "$f" == */fon_*.jpg ]]; then
+              cp "$f" app/assets/
+            elif [[ "$f" == */*_*.jpg ]]; then
+              cp "$f" app/assets/
+            elif [ $w -gt $h ]; then
+              i=1
+              for x in 72 165 258 340 418 505 585 682 775 860 940 1022 1090 1165 1265; do
+                convert "$f" -resize 1344x -crop 116x510+$((x-58))+210 +repage app/assets/q$i.jpg
+                i=$((i+1))
+              done
+            else
+              n=${f%.*}
+              cp "$f" app/assets/p${n: -2}.jpg
+            fi
+          done
+          find . -maxdepth 1 -name '*.png' ! -name icon.png -exec cp {} app/assets/ \;
+          if [ -f moda.zip ]; then unzip -oq moda.zip -d app/assets; fi
+          if [ -f hislar.zip ]; then unzip -oq hislar.zip -d app/assets; fi
+          cd app
+          flutter create --org com.sempai --project-name sempai --platforms android .
+          rm -rf test
+          cat > pubspec.yaml <<'END'
+          name: sempai
+          publish_to: none
+          version: 2.0.0+2
+          environment:
+            sdk: ^3.5.0
+          dependencies:
+            flutter: {sdk: flutter}
+            http: ^1.2.0
+            shared_preferences: ^2.3.0
+            google_sign_in: ^7.0.0
+            camera: ^0.11.0
+            speech_to_text: ^7.0.0
+            audioplayers: ^6.0.0
+          flutter:
+            uses-material-design: true
+            assets: [assets/]
+          END
+          P='<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.CAMERA"/><queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>'
+          sed -i "s#<application#$P\n    <application#" android/app/src/main/AndroidManifest.xml
+          if [ -f ../icon.png ]; then
+            for d in android/app/src/main/res/mipmap-*/ic_launcher.png; do
+              s=$(identify -format '%w' $d)
+              convert ../icon.png -resize ${s}x${s}^ -gravity center -extent ${s}x${s} $d
+            done
+          fi
+      - name: APK
+        run: |
+          cd app
+          flutter pub get
+          flutter build apk --release --dart-define=WEB_CLIENT_ID=${{ vars.WEB_CLIENT_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sempai-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
